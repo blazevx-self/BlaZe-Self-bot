@@ -10,6 +10,7 @@ from src.core.enums.status import ResultStatus
 from src.types.start_result import StartResult
 
 from src.database.repositories.channel import ChannelRepository
+from src.utils.channel_link import channel_title_link
 
 _ACTIVE = (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
 _GONE = (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED, ChatMemberStatus.MEMBER)
@@ -17,11 +18,6 @@ _GONE = (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED, ChatMemberStatus.MEMBER
 class BindService:
     def __init__(self, channel_repo: ChannelRepository):
         self.channel_repo = channel_repo
-
-    @staticmethod
-    def _username_line(username: str | None) -> str:
-        line = f"@{username}" if username else ""
-        return line
 
     @staticmethod
     def _is_our_channel(event: ChatMemberUpdated, bot: Bot) -> bool:
@@ -93,8 +89,9 @@ class BindService:
         return StartResult(
             status=ResultStatus.SUCCESS,
             text=cfg["message"]["start"]["bound"].format(
-                title=channel.title,
-                username_line=self._username_line(channel.username)
+                title=channel_title_link(
+                    channel.title, channel.username, channel.chat_id
+                )
             )
         )
 

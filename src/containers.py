@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector import providers, containers
 
 from src.database.repositories import UserRepository, ChannelRepository
-from src.services import StartService, BindService, JoinService
+from src.services import StartService, BindService, JoinService, PostService
 
 session_context: ContextVar[AsyncSession] = ContextVar("session_context")
 
@@ -24,3 +24,4 @@ class Container(containers.DeclarativeContainer):
     start_service = providers.Factory(StartService, channel_repo=channel_repo)
     bind_service = providers.Factory(BindService, channel_repo=channel_repo)
     join_service = providers.Factory(JoinService, channel_repo=channel_repo)
+    post_service = providers.Factory(PostService, channel_repo=channel_repo)

@@ -12,10 +12,12 @@ from src.utils.logger import bot_logger, callback_logger, error_logger
 
 def _user_info(event, data) -> str:
     user = data.get("user")
+
     if user is not None:
         return f"name=\"{user.name}\" | user_id={user.telegram_id}"
 
     from_user = getattr(event, "from_user", None)
+
     if from_user is not None:
         return f"name=\"{from_user.first_name}\" | user_id={from_user.id}"
 
@@ -36,10 +38,17 @@ class LoggingMiddleware(BaseMiddleware):
             info = _user_info(event, data)
 
             if isinstance(event, Message) and event.text:
-                bot_logger.info(
-                    f"[COMMAND] {info} | chat={event.chat.type} | "
-                    f"text=\"{event.text}\" | ping={ping}ms"
-                )
+                if event.text.startswith("/"):
+                    bot_logger.info(
+                        f"[COMMAND] {info} | chat={event.chat.type} | "
+                        f"text=\"{event.text}\" | ping={ping}ms"
+                    )
+                else:
+                    bot_logger.info(
+                        f"[MESSAGE] {info} | chat={event.chat.type} | "
+                        f"chars={len(event.text)} | ping={ping}ms"
+                    )
+
             elif isinstance(event, CallbackQuery):
                 callback_logger.info(
                     f"[CALLBACK] {info} | data=\"{event.data}\" | ping={ping}ms"

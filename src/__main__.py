@@ -19,7 +19,9 @@ from src.bot.routers.routes import all_routers
 from src.bot.middlewares import (
     DatabaseMiddleware,
     SyncEntityUserMiddleware,
-    LoggingMiddleware
+    LoggingMiddleware,
+    MessageFloodMiddleware,
+    CallbackSpamMiddleware,
 )
 from src.utils.logger import system_logger, database_logger
 
@@ -45,6 +47,9 @@ async def setup_middleware(dp: Dispatcher) -> None:
 
     dp.message.middleware(LoggingMiddleware())
     dp.callback_query.middleware(LoggingMiddleware())
+
+    dp.callback_query.middleware(CallbackSpamMiddleware())
+    dp.message.middleware(MessageFloodMiddleware())
 
 async def main():
     bot = Bot(

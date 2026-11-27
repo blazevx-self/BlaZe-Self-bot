@@ -5,6 +5,7 @@ from src.types.data.user import UserData
 from src.types.start_result import StartResult
 
 from src.database.repositories.channel import ChannelRepository
+from src.utils.channel_link import channel_title_link
 
 class StartService:
     def __init__(self, channel_repo: ChannelRepository):
@@ -27,12 +28,11 @@ class StartService:
                 text=texts["disconnected"]
             )
 
-        username_line = f"{channel.username}" if channel.username else ""
-
         return StartResult(
             status=ResultStatus.SUCCESS,
             text=texts["connected"].format(
-                title=channel.title,
-                username_line=username_line
+                title=channel_title_link(
+                    channel.title, channel.username, channel.chat_id
+                )
             )
         )
