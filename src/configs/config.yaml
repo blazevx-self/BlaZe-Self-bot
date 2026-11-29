@@ -9,7 +9,7 @@ message:
     connected: |
       ⚙️ <b>Канал</b> — <b>{title}</b>
     bound: |
-      ✅ Канал <b>{title}</b> — подключён
+      ✅ <b>Канал</b> <b>{title}</b> — <b>подключён</b>
     not_creator: |
       ℹ️ Привязать бота может только <b>создатель</b> канала.
     already_bound: |

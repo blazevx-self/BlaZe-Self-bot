@@ -11,9 +11,13 @@ class FakeChannelRepo:
 class FakeBot:
     def __init__(self):
         self.sent = []
+        self.sent_photo = []
 
     async def send_message(self, chat_id, text, parse_mode=None):
         self.sent.append((chat_id, text, parse_mode))
+
+    async def send_photo(self, chat_id, photo, caption=None, parse_mode=None):
+        self.sent_photo.append((chat_id, photo, caption, parse_mode))
 
 def _channel(*, is_active: bool) -> ChannelData:
     return ChannelData(
@@ -40,3 +44,10 @@ async def test_publish_sends_html():
     bot = FakeBot()
     await PostService.publish(bot, -1001, "<b>hi</b>")
     assert bot.sent == [(-1001, "<b>hi</b>", "HTML")]
+
+async def test_publish_photo_with_caption():
+    bot = FakeBot()
+    await PostService.publish(
+        bot, -1001, "<b>hi</b>", kind="photo", file_id="file-1"
+    )
+    assert bot.sent_photo == [(-1001, "file-1", "<b>hi</b>", "HTML")]

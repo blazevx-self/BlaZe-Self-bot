@@ -1,15 +1,16 @@
-from html import escape
-
 from aiogram import Router, F, Bot
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message, CallbackQuery
+from aiogram.utils.text_decorations import html_decoration
+from aiogram.exceptions import TelegramBadRequest
+
 from dependency_injector.wiring import inject, Provide
 
 from src.containers import Container
 from src.configs.yaml_loader import cfg
 
 from src.core.enums.status import ResultStatus
-from src.core.constants.post import POST_MAX_LENGTH
+from src.core.constants.post import POST_MAX_LENGTH, POST_CAPTION_MAX_LENGTH
 
 from src.types.data.user import UserData
 
@@ -26,6 +27,28 @@ def _menu_markup(status: ResultStatus, username: str | None):
     if status == ResultStatus.NEED_CONNECT:
         return connect_keyboard(username or "")
     return menu_keyboard()
+
+def _html(plain: str, entities) -> str:
+    if not plain:
+        return ""
+    return html_decoration.unparse(plain, entities)
+
+def _from_message(message: Message):
+    if message.photo:
+        kind, file_id = "photo", message.photo[-1].file_id
+    elif message.video:
+        kind, file_id = "video", message.video.file_id
+    elif message.document:
+        kind, file_id = "document", message.document.file_id
+    else:
+        plain = message.text or ""
+        html = message.html_text or _html(plain, message.entities)
+        return None, None, plain, html, POST_MAX_LENGTH
+
+    plain = message.caption or ""
+    html = _html(plain, message.caption_entities)
+
+    return kind, file_id, plain, html, POST_CAPTION_MAX_LENGTH
 
 @router.callback_query(F.data == "menu:new_post")
 @inject
@@ -74,16 +97,21 @@ async def post_cancel(
     me = await bot.get_me()
 
     await callback.answer()
-    await callback.message.edit_text(
-        result.text,
-        reply_markup=_menu_markup(result.status, me.username)
-    )
 
-@router.message(PostStates.waiting_text, F.text)
+    text = result.text
+    markup = _menu_markup(result.status, me.username)
+
+    try:
+        await callback.message.edit_text(text, reply_markup=markup)
+    except TelegramBadRequest:
+        await callback.message.delete()
+        await callback.message.answer(text, reply_markup=markup)
+
+@router.message(PostStates.waiting_text, F.text | F.video | F.photo | F.document)
 async def post_got_text(message: Message, state: FSMContext):
-    text = message.text or ""
+    kind, file_id, plain, html, limit = _from_message(message)
 
-    if len(text) > POST_MAX_LENGTH:
+    if len(plain) > limit:
         await message.answer(cfg["message"]["post"]["too_long"])
         return
 
@@ -97,15 +125,20 @@ async def post_got_text(message: Message, state: FSMContext):
         except Exception:
             pass
 
-    html = message.html_text or escape(text)
-
     await state.set_state(PostStates.confirm)
-    await state.update_data(text=html)
+    await state.update_data(text=html, kind=kind, file_id=file_id)
 
-    await message.answer(
-        cfg["message"]["post"]["preview"].format(text=html),
-        reply_markup=post_preview_keyboard(),
-        parse_mode="HTML"
+    if kind is None:
+        await message.answer(
+            cfg["message"]["post"]["preview"].format(text=html),
+            reply_markup=post_preview_keyboard(),
+            parse_mode="HTML"
+        )
+        return
+
+    await message.copy_to(
+        chat_id=message.chat.id,
+        reply_markup=post_preview_keyboard()
     )
 
 @router.callback_query(F.data == "post:edit", PostStates.confirm)
@@ -114,17 +147,19 @@ async def post_edit(callback: CallbackQuery, state: FSMContext):
         return
 
     await state.set_state(PostStates.waiting_text)
-
     await callback.answer()
-    await callback.message.edit_text(
-        cfg["message"]["post"]["ask_edit"],
-        reply_markup=post_ask_keyboard()
-    )
 
-    await state.update_data(
-        prompt_chat=callback.message.chat.id,
-        prompt_id=callback.message.message_id
-    )
+    text = cfg["message"]["post"]["ask_edit"]
+    markup = post_ask_keyboard()
+
+    try:
+        await callback.message.edit_text(text, reply_markup=markup)
+        sent = callback.message
+    except TelegramBadRequest:
+        await callback.message.delete()
+        sent = await callback.message.answer(text, reply_markup=markup)
+
+    await state.update_data(prompt_chat=sent.chat.id, prompt_id=sent.message_id)
 
 @router.callback_query(F.data == "post:publish", PostStates.confirm)
 @inject
@@ -141,9 +176,11 @@ async def post_publish(
 
     data = await state.get_data()
     text = data.get("text") or ""
+    kind = data.get("kind")
+    file_id = data.get("file_id")
 
-    if not text:
-        await callback.answer(cfg["message"]["post"]["too_long"], show_alert=True)
+    if not text and not file_id:
+        await callback.answer()
         return
 
     channel = await post_service.require_channel(user.telegram_id)
@@ -152,14 +189,23 @@ async def post_publish(
         await callback.answer("ℹ️ Сначала подключи канал", show_alert=False)
         return
 
-    await post_service.publish(bot, channel.chat_id, text)
+    await post_service.publish(
+        bot,
+        channel.chat_id,
+        text,
+        kind=kind,
+        file_id=file_id
+    )
     await state.clear()
     await callback.answer(cfg["message"]["post"]["published"], show_alert=False)
 
     result = await start_service.start(user)
     me = await bot.get_me()
+    text = result.text
+    markup = _menu_markup(result.status, me.username)
 
-    await callback.message.edit_text(
-        result.text,
-        reply_markup=_menu_markup(result.status, me.username)
-    )
+    try:
+        await callback.message.edit_text(text, reply_markup=markup)
+    except TelegramBadRequest:
+        await callback.message.delete()
+        await callback.message.answer(text, reply_markup=markup)

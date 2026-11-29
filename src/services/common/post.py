@@ -16,5 +16,25 @@ class PostService:
         return channel
 
     @staticmethod
-    async def publish(bot: Bot, chat_id: int, text: str) -> None:
+    async def publish(
+        bot: Bot,
+        chat_id: int,
+        text: str,
+        kind: str | None = None,
+        file_id: str | None = None
+    ) -> None:
+        caption = text or None
+
+        if kind == "photo" and file_id:
+            await bot.send_photo(chat_id, file_id, caption=caption, parse_mode="HTML")
+            return
+
+        if kind == "video" and file_id:
+            await bot.send_video(chat_id, file_id, caption=caption, parse_mode="HTML")
+            return
+
+        if kind == "document" and file_id:
+            await bot.send_document(chat_id, file_id, caption=caption, parse_mode="HTML")
+            return
+
         await bot.send_message(chat_id, text, parse_mode="HTML")
