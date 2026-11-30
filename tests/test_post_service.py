@@ -13,10 +13,10 @@ class FakeBot:
         self.sent = []
         self.sent_photo = []
 
-    async def send_message(self, chat_id, text, parse_mode=None):
+    async def send_message(self, chat_id, text, parse_mode=None, **kwargs):
         self.sent.append((chat_id, text, parse_mode))
 
-    async def send_photo(self, chat_id, photo, caption=None, parse_mode=None):
+    async def send_photo(self, chat_id, photo, caption=None, parse_mode=None, **kwargs):
         self.sent_photo.append((chat_id, photo, caption, parse_mode))
 
 def _channel(*, is_active: bool) -> ChannelData:
