@@ -1,6 +1,6 @@
 from aiogram import Router, F, Bot
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup
 from aiogram.utils.text_decorations import html_decoration
 from aiogram.exceptions import TelegramBadRequest
 
@@ -34,6 +34,9 @@ def _html(plain: str, entities) -> str:
     return html_decoration.unparse(plain, entities)
 
 def _from_message(message: Message):
+    if message.poll:
+        question = message.poll.question or ""
+        return "poll", None, question, question, POST_MAX_LENGTH
     if message.photo:
         kind, file_id = "photo", message.photo[-1].file_id
     elif message.video:
@@ -107,7 +110,10 @@ async def post_cancel(
         await callback.message.delete()
         await callback.message.answer(text, reply_markup=markup)
 
-@router.message(PostStates.waiting_text, F.text | F.video | F.photo | F.document)
+@router.message(
+    PostStates.waiting_text,
+    F.text | F.video | F.photo | F.document | F.poll
+)
 async def post_got_text(message: Message, state: FSMContext):
     kind, file_id, plain, html, limit = _from_message(message)
 
@@ -189,13 +195,22 @@ async def post_publish(
         await callback.answer("ℹ️ Сначала подключи канал", show_alert=False)
         return
 
-    await post_service.publish(
-        bot,
-        channel.chat_id,
-        text,
-        kind=kind,
-        file_id=file_id
-    )
+    if kind == "poll":
+        await bot.copy_message(
+            chat_id=channel.chat_id,
+            from_chat_id=callback.message.chat.id,
+            message_id=callback.message.message_id,
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[])
+        )
+    else:
+        await post_service.publish(
+            bot,
+            channel.chat_id,
+            text,
+            kind=kind,
+            file_id=file_id
+        )
+
     await state.clear()
     await callback.answer(cfg["message"]["post"]["published"], show_alert=False)
 
