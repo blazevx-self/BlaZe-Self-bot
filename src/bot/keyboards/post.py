@@ -14,8 +14,9 @@ def post_preview_keyboard() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
 
     builder.button(text=buttons["publish"], callback_data="post:publish")
+    builder.button(text=buttons["silent"], callback_data="post:publish:silent")
     builder.button(text=buttons["edit"], callback_data="post:edit")
     builder.button(text=buttons["cancel"], callback_data="post:cancel")
 
-    builder.adjust(1)
+    builder.adjust(1, 1, 2)
     return builder.as_markup()

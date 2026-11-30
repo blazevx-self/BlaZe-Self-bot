@@ -18,6 +18,7 @@ from src.services.common.post import PostService
 from src.services.common.start import StartService
 
 from src.bot.states import PostStates
+from src.bot.filters.post import PostPublishFilter
 from src.bot.keyboards.post import post_ask_keyboard, post_preview_keyboard
 from src.bot.keyboards.start import connect_keyboard, menu_keyboard
 
@@ -182,7 +183,7 @@ async def post_edit(callback: CallbackQuery, state: FSMContext):
 
     await state.update_data(prompt_chat=sent.chat.id, prompt_id=sent.message_id)
 
-@router.callback_query(F.data == "post:publish", PostStates.confirm)
+@router.callback_query(PostPublishFilter(), PostStates.confirm)
 @inject
 async def post_publish(
     callback: CallbackQuery,
@@ -199,6 +200,7 @@ async def post_publish(
     text = data.get("text") or ""
     kind = data.get("kind")
     file_id = data.get("file_id")
+    silent = callback.data == "post:publish:silent"
 
     if not text and not file_id:
         await callback.answer()
@@ -219,7 +221,8 @@ async def post_publish(
             is_anonymous=True,
             type=poll.type,
             allows_multiple_answers=poll.allows_multiple_answers,
-            correct_option_id=poll.correct_option_id
+            correct_option_id=poll.correct_option_id,
+            disable_notification=silent
         )
     else:
         await post_service.publish(
@@ -227,7 +230,8 @@ async def post_publish(
             channel.chat_id,
             text,
             kind=kind,
-            file_id=file_id
+            file_id=file_id,
+            disable_notification=silent
         )
 
     await state.clear()

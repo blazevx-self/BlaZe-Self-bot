@@ -80,6 +80,7 @@ message:
     published: ✅ Опубликовано
     buttons:
       publish: 📲 Опубликовать
+      silent: 🔕 Без звука
       edit: ✏️ Изменить
       cancel: ❌ Отмена
 

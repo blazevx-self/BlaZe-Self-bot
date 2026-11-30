@@ -21,32 +21,34 @@ class PostService:
         chat_id: int,
         text: str,
         kind: str | None = None,
-        file_id: str | None = None
+        file_id: str | None = None,
+        disable_notification: bool = False
     ) -> None:
         caption = text or None
+        quiet = dict(disable_notification=disable_notification)
 
         if kind == "photo" and file_id:
-            await bot.send_photo(chat_id, file_id, caption=caption, parse_mode="HTML")
+            await bot.send_photo(chat_id, file_id, caption=caption, parse_mode="HTML", **quiet)
             return
 
         if kind == "video" and file_id:
-            await bot.send_video(chat_id, file_id, caption=caption, parse_mode="HTML")
+            await bot.send_video(chat_id, file_id, caption=caption, parse_mode="HTML", **quiet)
             return
 
         if kind == "document" and file_id:
-            await bot.send_document(chat_id, file_id, caption=caption, parse_mode="HTML")
+            await bot.send_document(chat_id, file_id, caption=caption, parse_mode="HTML", **quiet)
             return
 
         if kind == "audio" and file_id:
-            await bot.send_audio(chat_id, file_id, caption=caption, parse_mode="HTML")
+            await bot.send_audio(chat_id, file_id, caption=caption, parse_mode="HTML", **quiet)
             return
 
         if kind == "voice" and file_id:
-            await bot.send_voice(chat_id, file_id, caption=caption, parse_mode="HTML")
+            await bot.send_voice(chat_id, file_id, caption=caption, parse_mode="HTML", **quiet)
             return
 
         if kind == "video_note" and file_id:
-            await bot.send_video_note(chat_id, file_id)
+            await bot.send_video_note(chat_id, file_id, **quiet)
             return
 
-        await bot.send_message(chat_id, text, parse_mode="HTML")
+        await bot.send_message(chat_id, text, parse_mode="HTML", **quiet)
