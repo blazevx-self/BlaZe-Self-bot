@@ -37,4 +37,16 @@ class PostService:
             await bot.send_document(chat_id, file_id, caption=caption, parse_mode="HTML")
             return
 
+        if kind == "audio" and file_id:
+            await bot.send_audio(chat_id, file_id, caption=caption, parse_mode="HTML")
+            return
+
+        if kind == "voice" and file_id:
+            await bot.send_voice(chat_id, file_id, caption=caption, parse_mode="HTML")
+            return
+
+        if kind == "video_note" and file_id:
+            await bot.send_video_note(chat_id, file_id)
+            return
+
         await bot.send_message(chat_id, text, parse_mode="HTML")

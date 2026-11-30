@@ -1,6 +1,6 @@
 from aiogram import Router, F, Bot
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup
+from aiogram.types import Message, CallbackQuery
 from aiogram.utils.text_decorations import html_decoration
 from aiogram.exceptions import TelegramBadRequest
 
@@ -37,12 +37,22 @@ def _from_message(message: Message):
     if message.poll:
         question = message.poll.question or ""
         return "poll", None, question, question, POST_MAX_LENGTH
+
+    if message.video_note:
+        return "video_note", message.video_note.file_id, "", "", POST_CAPTION_MAX_LENGTH
+
     if message.photo:
         kind, file_id = "photo", message.photo[-1].file_id
+
     elif message.video:
         kind, file_id = "video", message.video.file_id
     elif message.document:
         kind, file_id = "document", message.document.file_id
+    elif message.audio:
+        kind, file_id = "audio", message.audio.file_id
+    elif message.voice:
+        kind, file_id = "voice", message.voice.file_id
+
     else:
         plain = message.text or ""
         html = message.html_text or _html(plain, message.entities)
@@ -112,7 +122,8 @@ async def post_cancel(
 
 @router.message(
     PostStates.waiting_text,
-    F.text | F.video | F.photo | F.document | F.poll
+    F.text | F.video | F.photo | F.document
+    | F.poll | F.audio | F.voice | F.video_note
 )
 async def post_got_text(message: Message, state: FSMContext):
     kind, file_id, plain, html, limit = _from_message(message)
@@ -140,12 +151,16 @@ async def post_got_text(message: Message, state: FSMContext):
             reply_markup=post_preview_keyboard(),
             parse_mode="HTML"
         )
-        return
+    else:
+        await message.copy_to(
+            chat_id=message.chat.id,
+            reply_markup=post_preview_keyboard()
+        )
 
-    await message.copy_to(
-        chat_id=message.chat.id,
-        reply_markup=post_preview_keyboard()
-    )
+    try:
+        await message.delete()
+    except TelegramBadRequest:
+        pass
 
 @router.callback_query(F.data == "post:edit", PostStates.confirm)
 async def post_edit(callback: CallbackQuery, state: FSMContext):
@@ -196,11 +211,15 @@ async def post_publish(
         return
 
     if kind == "poll":
-        await bot.copy_message(
+        poll = callback.message.poll
+        await bot.send_poll(
             chat_id=channel.chat_id,
-            from_chat_id=callback.message.chat.id,
-            message_id=callback.message.message_id,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[])
+            question=poll.question,
+            options=[option.text for option in poll.options],
+            is_anonymous=True,
+            type=poll.type,
+            allows_multiple_answers=poll.allows_multiple_answers,
+            correct_option_id=poll.correct_option_id
         )
     else:
         await post_service.publish(
