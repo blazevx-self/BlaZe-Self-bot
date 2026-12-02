@@ -107,7 +107,7 @@ async def post_cancel(
 
     await state.clear()
 
-    result = await start_service.start(user)
+    result = await start_service.start(user, bot)
     me = await bot.get_me()
 
     await callback.answer()
@@ -237,7 +237,7 @@ async def post_publish(
     await state.clear()
     await callback.answer(cfg["message"]["post"]["published"], show_alert=False)
 
-    result = await start_service.start(user)
+    result = await start_service.start(user, bot)
     me = await bot.get_me()
     text = result.text
     markup = _menu_markup(result.status, me.username)

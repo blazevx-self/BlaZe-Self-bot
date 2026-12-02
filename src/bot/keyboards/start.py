@@ -26,6 +26,7 @@ def menu_keyboard() -> InlineKeyboardMarkup:
 
     builder.button(text=buttons["new_post"], callback_data="menu:new_post")
     builder.button(text=buttons["help"], callback_data="menu:help")
+    builder.button(text=buttons["invite"], callback_data = "menu:invite")
     builder.button(text=buttons["unbind"], callback_data="menu:unbind")
 
     builder.adjust(1)

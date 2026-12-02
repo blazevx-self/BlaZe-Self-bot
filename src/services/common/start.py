@@ -1,3 +1,6 @@
+import aiogram.exceptions
+from aiogram import Bot
+
 from src.configs.yaml_loader import cfg
 from src.core.enums.status import ResultStatus
 
@@ -5,7 +8,9 @@ from src.types.data.user import UserData
 from src.types.start_result import StartResult
 
 from src.database.repositories.channel import ChannelRepository
+
 from src.utils.channel_link import channel_title_link
+from src.utils.plural import subscribers_word
 
 class StartService:
     def __init__(self, channel_repo: ChannelRepository):
@@ -18,7 +23,7 @@ class StartService:
     def pop_screen(self, user_id: int) -> tuple[int, int] | None:
         return self._screens.pop(user_id, None)
 
-    async def start(self, user: UserData) -> StartResult:
+    async def start(self, user: UserData, bot: Bot) -> StartResult:
         texts = cfg["message"]["start"]
         channel = await self.channel_repo.get_by_owner(user.telegram_id)
 
@@ -28,11 +33,56 @@ class StartService:
                 text=texts["disconnected"]
             )
 
+        try:
+            members = await bot.get_chat_member_count(channel.chat_id)
+            chat = await bot.get_chat(channel.chat_id)
+        except aiogram.exceptions.TelegramAPIError:
+            members = 0
+            chat = None
+
+        description = ""
+        pending = 0
+
+        if chat is not None:
+            description = chat.description or ""
+            pending = getattr(chat, "pending_join_request_count", None) or 0
+
+        text = texts["connected"].format(
+            title=channel_title_link(
+                channel.title,
+                channel.username,
+                channel.chat_id,
+            ),
+            members=members,
+            subscribers=subscribers_word(members),
+            description=description or "—",
+            pending=pending
+        )
+
         return StartResult(
             status=ResultStatus.SUCCESS,
-            text=texts["connected"].format(
-                title=channel_title_link(
-                    channel.title, channel.username, channel.chat_id
-                )
+            text=text
+        )
+
+    async def invite(self, user: UserData, bot: Bot) -> StartResult:
+        texts = cfg["message"]["start"]
+        channel = await self.channel_repo.get_by_owner(user.telegram_id)
+
+        if channel is None or not channel.is_active:
+            return StartResult(
+                status=ResultStatus.NEED_CONNECT,
+                text=texts["disconnected"]
             )
+
+        try:
+            link = await bot.export_chat_invite_link(channel.chat_id)
+        except aiogram.exceptions.TelegramAPIError:
+            return StartResult(
+                status=ResultStatus.SUCCESS,
+                text=texts["invite_fail"]
+            )
+
+        return StartResult(
+            status=ResultStatus.SUCCESS,
+            text=texts["invite"].format(link=link)
         )

@@ -10,7 +10,9 @@ from src.core.enums.status import ResultStatus
 from src.types.start_result import StartResult
 
 from src.database.repositories.channel import ChannelRepository
+
 from src.utils.channel_link import channel_title_link
+from src.utils.plural import subscribers_word
 
 _ACTIVE = (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
 _GONE = (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED, ChatMemberStatus.MEMBER)
@@ -86,12 +88,30 @@ class BindService:
             event.chat.username
         )
 
+        try:
+            members = await bot.get_chat_member_count(channel.chat_id)
+            chat = await bot.get_chat(channel.chat_id)
+        except aiogram.exceptions.TelegramAPIError:
+            members = 0
+            chat = None
+
+        description = ""
+        pending = 0
+
+        if chat is not None:
+            description = chat.description or ""
+            pending = getattr(chat, "pending_join_request_count", None) or 0
+
         return StartResult(
             status=ResultStatus.SUCCESS,
             text=cfg["message"]["start"]["bound"].format(
                 title=channel_title_link(
                     channel.title, channel.username, channel.chat_id
-                )
+                ),
+                members=members,
+                subscribers=subscribers_word(members),
+                description=description or "—",
+                pending=pending
             )
         )
 
