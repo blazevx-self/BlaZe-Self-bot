@@ -20,3 +20,21 @@ def post_preview_keyboard() -> InlineKeyboardMarkup:
 
     builder.adjust(1, 1, 2)
     return builder.as_markup()
+
+def post_link_keyboard(url: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text=cfg["message"]["post"]["buttons"]["open"],
+        url=url
+    )
+    return builder.as_markup()
+
+def post_url_ask_keyboard() -> InlineKeyboardMarkup:
+    buttons = cfg["message"]["post"]["buttons"]
+    builder = InlineKeyboardBuilder()
+
+    builder.button(text=buttons["skip_url"], callback_data="post:skip_url")
+    builder.button(text=buttons["cancel"], callback_data="post:cancel")
+
+    builder.adjust(1)
+    return builder.as_markup()
