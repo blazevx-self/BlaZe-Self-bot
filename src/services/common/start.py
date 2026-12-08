@@ -36,9 +36,22 @@ class StartService:
         try:
             members = await bot.get_chat_member_count(channel.chat_id)
             chat = await bot.get_chat(channel.chat_id)
-        except aiogram.exceptions.TelegramAPIError:
-            members = 0
-            chat = None
+        except aiogram.exceptions.TelegramForbiddenError:
+            await self.channel_repo.deactivate(channel.chat_id)
+            return StartResult(
+                status=ResultStatus.NEED_CONNECT,
+                text=texts["disconnected"]
+            )
+        except aiogram.exceptions.TelegramBadRequest as e:
+            if "chat not found" not in str(e).lower():
+                raise
+
+            await self.channel_repo.deactivate(channel.chat_id)
+
+            return StartResult(
+                status=ResultStatus.NEED_CONNECT,
+                text=texts["disconnected"]
+            )
 
         description = ""
         pending = 0

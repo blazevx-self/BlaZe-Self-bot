@@ -293,6 +293,12 @@ async def post_publish(
     except TelegramForbiddenError:
         await _gone()
         return
+    except TelegramBadRequest as e:
+        if "chat not found" not in str(e).lower():
+            raise
+
+        await _gone()
+        return
 
     await state.clear()
     await callback.answer(cfg["message"]["post"]["published"], show_alert=False)
