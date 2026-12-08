@@ -1,8 +1,7 @@
 from aiogram import Router, F, Bot
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message, CallbackQuery
-from aiogram.utils.text_decorations import html_decoration
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 
 from dependency_injector.wiring import inject, Provide
 
@@ -10,8 +9,6 @@ from src.containers import Container
 from src.configs.yaml_loader import cfg
 
 from src.core.enums.status import ResultStatus
-from src.core.constants.post import POST_MAX_LENGTH, POST_CAPTION_MAX_LENGTH
-
 from src.types.data.user import UserData
 
 from src.services.common.post import PostService
@@ -26,6 +23,14 @@ from src.bot.keyboards.post import (
     post_link_keyboard
 )
 from src.bot.keyboards.start import connect_keyboard, menu_keyboard
+from src.bot.routers.common.post_helpers import (
+    _from_message,
+    _show_preview,
+    _delete_prompt,
+    _delete_content,
+    _outdated,
+    _reject_album
+)
 
 router = Router()
 
@@ -33,90 +38,6 @@ def _menu_markup(status: ResultStatus, username: str | None):
     if status == ResultStatus.NEED_CONNECT:
         return connect_keyboard(username or "")
     return menu_keyboard()
-
-def _html(plain: str, entities) -> str:
-    if not plain:
-        return ""
-    return html_decoration.unparse(plain, entities)
-
-def _from_message(message: Message):
-    if message.poll:
-        question = message.poll.question or ""
-        return "poll", None, question, question, POST_MAX_LENGTH
-
-    if message.video_note:
-        return "video_note", message.video_note.file_id, "", "", POST_CAPTION_MAX_LENGTH
-
-    if message.photo:
-        kind, file_id = "photo", message.photo[-1].file_id
-
-    elif message.video:
-        kind, file_id = "video", message.video.file_id
-    elif message.document:
-        kind, file_id = "document", message.document.file_id
-    elif message.audio:
-        kind, file_id = "audio", message.audio.file_id
-    elif message.voice:
-        kind, file_id = "voice", message.voice.file_id
-
-    else:
-        plain = message.text or ""
-        html = message.html_text or _html(plain, message.entities)
-        return None, None, plain, html, POST_MAX_LENGTH
-
-    plain = message.caption or ""
-    html = _html(plain, message.caption_entities)
-
-    return kind, file_id, plain, html, POST_CAPTION_MAX_LENGTH
-
-async def _delete_prompt(bot: Bot, data: dict) -> None:
-    prompt_chat = data.get("prompt_chat")
-    prompt_id = data.get("prompt_id")
-
-    if prompt_chat and prompt_id:
-        try:
-            await bot.delete_message(prompt_chat, prompt_id)
-        except TelegramBadRequest:
-            pass
-
-async def _show_preview(message: Message, state: FSMContext) -> None:
-    data = await state.get_data()
-    kind = data.get("kind")
-    html = data.get("text") or ""
-
-    if kind is None:
-        await message.answer(
-            cfg["message"]["post"]["preview"].format(text=html),
-            reply_markup=post_preview_keyboard(),
-            parse_mode="HTML"
-        )
-
-        content_chat = data.get("content_chat")
-        content_id = data.get("content_id")
-
-        if content_chat and content_id:
-            try:
-                await message.bot.delete_message(content_chat, content_id)
-            except TelegramBadRequest:
-                pass
-
-        return
-
-    content_chat = data.get("content_chat")
-    content_id = data.get("content_id")
-
-    if content_chat and content_id:
-        await message.bot.copy_message(
-            chat_id=message.chat.id,
-            from_chat_id=content_chat,
-            message_id=content_id,
-            reply_markup=post_preview_keyboard()
-        )
-
-        try:
-            await message.bot.delete_message(content_chat, content_id)
-        except TelegramBadRequest:
-            pass
 
 @router.callback_query(F.data == "menu:new_post")
 @inject
@@ -156,7 +77,7 @@ async def post_cancel(
     state: FSMContext,
     start_service: StartService = Provide[Container.start_service]
 ):
-    if callback.message is None:
+    if await _outdated(callback, state):
         return
 
     await state.clear()
@@ -181,6 +102,10 @@ async def post_cancel(
     | F.poll | F.audio | F.voice | F.video_note
 )
 async def post_got_text(message: Message, state: FSMContext):
+    if message.media_group_id:
+        await _reject_album(message, state)
+        return
+
     kind, file_id, plain, html, limit = _from_message(message)
 
     if len(plain) > limit:
@@ -192,13 +117,20 @@ async def post_got_text(message: Message, state: FSMContext):
     await _delete_prompt(message.bot, data)
     await state.set_state(PostStates.waiting_url)
 
+    poll = message.poll
+
     await state.update_data(
         text=html,
         kind=kind,
         file_id=file_id,
         url=None,
         content_chat=message.chat.id,
-        content_id=message.message_id
+        content_id=message.message_id,
+        poll_question=poll.question if poll else None,
+        poll_options=[o.text for o in poll.options] if poll else None,
+        poll_type=poll.type if poll else None,
+        poll_multiple=poll.allows_multiple_answers if poll else None,
+        poll_correct=poll.correct_option_id if poll else None
     )
 
     sent = await message.answer(
@@ -221,6 +153,7 @@ async def post_got_url(message: Message, state: FSMContext):
 
     await state.update_data(url=url)
     await state.set_state(PostStates.confirm)
+
     await _show_preview(message, state)
 
     try:
@@ -228,9 +161,9 @@ async def post_got_url(message: Message, state: FSMContext):
     except TelegramBadRequest:
         pass
 
-@router.callback_query(F.data == "menu:skip_url", PostStates.waiting_url)
+@router.callback_query(F.data == "post:skip_url", PostStates.waiting_url)
 async def skip_url(callback: CallbackQuery, state: FSMContext):
-    if callback.message is None:
+    if await _outdated(callback, state):
         return
 
     await callback.answer()
@@ -247,16 +180,7 @@ async def skip_url(callback: CallbackQuery, state: FSMContext):
             reply_markup=post_preview_keyboard(),
             parse_mode="HTML"
         )
-
-        content_chat = data.get("content_chat")
-        content_id = data.get("content_id")
-
-        if content_chat and content_id:
-            try:
-                await callback.bot.delete_message(content_chat, content_id)
-            except TelegramBadRequest:
-                pass
-
+        await _delete_content(callback.bot, data)
         return
 
     try:
@@ -268,7 +192,7 @@ async def skip_url(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "post:edit", PostStates.confirm)
 async def post_edit(callback: CallbackQuery, state: FSMContext):
-    if callback.message is None:
+    if await _outdated(callback, state):
         return
 
     await state.set_state(PostStates.waiting_text)
@@ -284,7 +208,11 @@ async def post_edit(callback: CallbackQuery, state: FSMContext):
         await callback.message.delete()
         sent = await callback.message.answer(text, reply_markup=markup)
 
-    await state.update_data(prompt_chat=sent.chat.id, prompt_id=sent.message_id)
+    await state.update_data(
+        prompt_chat=sent.chat.id,
+        prompt_id=sent.message_id,
+        url=None
+    )
 
 @router.callback_query(PostPublishFilter(), PostStates.confirm)
 @inject
@@ -296,7 +224,7 @@ async def post_publish(
     post_service: PostService = Provide[Container.post_service],
     start_service: StartService = Provide[Container.start_service]
 ):
-    if callback.message is None:
+    if await _outdated(callback, state):
         return
 
     data = await state.get_data()
@@ -311,35 +239,60 @@ async def post_publish(
         await callback.answer()
         return
 
+    async def _gone() -> None:
+        await callback.answer(
+            cfg["message"]["post"]["channel_gone"],
+            show_alert=True
+        )
+
+        await state.clear()
+
+        result = await start_service.start(user, bot)
+        me = await bot.get_me()
+
+        try:
+            await callback.message.delete()
+        except TelegramBadRequest:
+            pass
+
+        await callback.message.answer(
+            result.text,
+            reply_markup=_menu_markup(result.status, me.username)
+        )
+
     channel = await post_service.require_channel(user.telegram_id)
 
     if channel is None:
-        await callback.answer("ℹ️ Сначала подключи канал", show_alert=False)
+        await _gone()
         return
 
-    if kind == "poll":
-        poll = callback.message.poll
-        await bot.send_poll(
-            chat_id=channel.chat_id,
-            question=poll.question,
-            options=[option.text for option in poll.options],
-            is_anonymous=True,
-            type=poll.type,
-            allows_multiple_answers=poll.allows_multiple_answers,
-            correct_option_id=poll.correct_option_id,
-            disable_notification=silent,
-            reply_markup=markup
-        )
-    else:
-        await post_service.publish(
-            bot,
-            channel.chat_id,
-            text,
-            kind=kind,
-            file_id=file_id,
-            disable_notification=silent,
-            reply_markup=markup
-        )
+    try:
+        if kind == "poll":
+            poll = callback.message.poll
+            await bot.send_poll(
+                chat_id=channel.chat_id,
+                question=poll.question,
+                options=[option.text for option in poll.options],
+                is_anonymous=True,
+                type=poll.type,
+                allows_multiple_answers=poll.allows_multiple_answers,
+                correct_option_id=poll.correct_option_id,
+                disable_notification=silent,
+                reply_markup=markup
+            )
+        else:
+            await post_service.publish(
+                bot,
+                channel.chat_id,
+                text,
+                kind=kind,
+                file_id=file_id,
+                disable_notification=silent,
+                reply_markup=markup
+            )
+    except TelegramForbiddenError:
+        await _gone()
+        return
 
     await state.clear()
     await callback.answer(cfg["message"]["post"]["published"], show_alert=False)
@@ -354,3 +307,7 @@ async def post_publish(
     except TelegramBadRequest:
         await callback.message.delete()
         await callback.message.answer(menu_text, reply_markup=menu_markup)
+
+@router.callback_query(F.data.startswith("post:"))
+async def post_outdated(callback: CallbackQuery):
+    await callback.answer("ℹ️ Это сообщение уже неактуально", show_alert=True)

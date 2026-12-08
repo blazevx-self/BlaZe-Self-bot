@@ -66,6 +66,15 @@ class FakeBot:
     async def leave_chat(self, chat_id):
         self.left.append(chat_id)
 
+    async def get_chat_member_count(self, chat_id):
+        return 10
+
+    async def get_chat(self, chat_id):
+        chat = MagicMock()
+        chat.description = ""
+        chat.pending_join_request_count = 0
+        return chat
+
 def _event(
     *,
     new,

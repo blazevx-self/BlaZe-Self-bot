@@ -14,12 +14,10 @@ class FakeChannelRepo:
         return self.channel
 
 class FakeBot:
-    @staticmethod
-    async def get_chat_member_count(chat_id):
+    async def get_chat_member_count(self, chat_id):
         return 10
 
-    @staticmethod
-    async def get_chat(chat_id):
+    async def get_chat(self, chat_id):
         chat = MagicMock()
         chat.description = ""
         chat.pending_join_request_count = 0

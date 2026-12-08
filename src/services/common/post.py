@@ -11,7 +11,7 @@ class PostService:
     async def require_channel(self, owner_id: int) -> ChannelData | None:
         channel = await self.channel_repo.get_by_owner(owner_id)
 
-        if channel is None:
+        if channel is None or not channel.is_active:
             return None
 
         return channel
