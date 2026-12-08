@@ -29,7 +29,13 @@ class BindService:
         )
 
     async def _reject_if_cannot_bind(self, bot: Bot, chat_id: int, actor_id: int) -> StartResult | None:
-        member = await bot.get_chat_member(chat_id, actor_id)
+        try:
+            member = await bot.get_chat_member(chat_id, actor_id)
+        except (
+            aiogram.exceptions.TelegramForbiddenError,
+            aiogram.exceptions.TelegramBadRequest
+        ):
+            return None
 
         if member.status != ChatMemberStatus.CREATOR:
             await bot.leave_chat(chat_id)
