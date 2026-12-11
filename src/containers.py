@@ -24,4 +24,4 @@ class Container(containers.DeclarativeContainer):
     start_service = providers.Factory(StartService, channel_repo=channel_repo)
     bind_service = providers.Factory(BindService, channel_repo=channel_repo)
     join_service = providers.Factory(JoinService, channel_repo=channel_repo)
-    post_service = providers.Factory(PostService, channel_repo=channel_repo)
+    post_service = providers.Singleton(PostService, channel_repo=channel_repo)

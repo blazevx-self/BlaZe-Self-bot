@@ -25,11 +25,13 @@ def menu_keyboard() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
 
     builder.button(text=buttons["new_post"], callback_data="menu:new_post")
-    builder.button(text=buttons["help"], callback_data="menu:help")
-    builder.button(text=buttons["invite"], callback_data = "menu:invite")
+    builder.button(text=buttons["last_pin"], callback_data="last:pin")
+    builder.button(text=buttons["last_edit"], callback_data="last:edit")
+    builder.button(text=buttons["last_delete"], callback_data="last:delete")
+    builder.button(text=buttons["invite"], callback_data="menu:invite")
     builder.button(text=buttons["unbind"], callback_data="menu:unbind")
 
-    builder.adjust(1)
+    builder.adjust(1, 2, 1, 1, 1)
     return builder.as_markup()
 
 def back_keyboard() -> InlineKeyboardMarkup:
