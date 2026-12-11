@@ -4,8 +4,9 @@
 
 # 📲 BlaZe Self
 
-**Практический проект для — прямо в Telegram.**<br>
-Публикации, заявки и основные инструменты в одном боте.
+**Практический проект для управления Telegram-каналом.**
+
+Публикации, заявки на вступление и основные инструменты в одном боте.
 
 [![CI](https://github.com/blazevx-self/BlaZe-Self-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/blazevx-self/BlaZe-Self-bot/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.14-0d1117?logo=python&logoColor=white)
