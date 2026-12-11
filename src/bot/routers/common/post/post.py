@@ -1,3 +1,5 @@
+import asyncio
+
 from aiogram import Router, F, Bot
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message, CallbackQuery
@@ -8,7 +10,6 @@ from dependency_injector.wiring import inject, Provide
 from src.containers import Container
 from src.configs.yaml_loader import cfg
 
-from src.core.enums.status import ResultStatus
 from src.types.data.user import UserData
 
 from src.services.common.post import PostService
@@ -22,8 +23,7 @@ from src.bot.keyboards.post import (
     post_url_ask_keyboard,
     post_link_keyboard
 )
-from src.bot.keyboards.start import connect_keyboard, menu_keyboard
-from src.bot.routers.common.post_helpers import (
+from src.bot.routers.common.post.post_helpers import (
     _from_message,
     _show_preview,
     _delete_prompt,
@@ -32,12 +32,10 @@ from src.bot.routers.common.post_helpers import (
     _reject_album
 )
 
-router = Router()
+from src.bot.utils.markup import menu_markup
+from src.bot.utils.show_menu import show_menu
 
-def _menu_markup(status: ResultStatus, username: str | None):
-    if status == ResultStatus.NEED_CONNECT:
-        return connect_keyboard(username or "")
-    return menu_keyboard()
+router = Router()
 
 @router.callback_query(F.data == "menu:new_post")
 @inject
@@ -81,20 +79,9 @@ async def post_cancel(
         return
 
     await state.clear()
-
-    result = await start_service.start(user, bot)
-    me = await bot.get_me()
-
     await callback.answer()
 
-    text = result.text
-    markup = _menu_markup(result.status, me.username)
-
-    try:
-        await callback.message.edit_text(text, reply_markup=markup)
-    except TelegramBadRequest:
-        await callback.message.delete()
-        await callback.message.answer(text, reply_markup=markup)
+    await show_menu(callback, user, bot, start_service)
 
 @router.message(
     PostStates.waiting_text,
@@ -144,8 +131,20 @@ async def post_got_text(message: Message, state: FSMContext):
 async def post_got_url(message: Message, state: FSMContext):
     url = (message.text or "").strip()
 
-    if not url.startswith(("http://", "https://")):
-        await message.answer(cfg["message"]["post"]["bad_url"])
+    if not url.startswith(("http://", "https://", "t.me/")):
+        try:
+            await message.delete()
+        except TelegramBadRequest:
+            pass
+
+        warn = await message.answer(cfg["message"]["post"]["bad_url"])
+        await asyncio.sleep(3)
+
+        try:
+            await warn.delete()
+        except TelegramBadRequest:
+            pass
+
         return
 
     data = await state.get_data()
@@ -257,7 +256,7 @@ async def post_publish(
 
         await callback.message.answer(
             result.text,
-            reply_markup=_menu_markup(result.status, me.username)
+            reply_markup=menu_markup(result.status, me.username)
         )
 
     channel = await post_service.require_channel(user.telegram_id)
@@ -269,7 +268,8 @@ async def post_publish(
     try:
         if kind == "poll":
             poll = callback.message.poll
-            await bot.send_poll(
+
+            sent = await bot.send_poll(
                 chat_id=channel.chat_id,
                 question=poll.question,
                 options=[option.text for option in poll.options],
@@ -281,7 +281,7 @@ async def post_publish(
                 reply_markup=markup
             )
         else:
-            await post_service.publish(
+            sent = await post_service.publish(
                 bot,
                 channel.chat_id,
                 text,
@@ -290,6 +290,14 @@ async def post_publish(
                 disable_notification=silent,
                 reply_markup=markup
             )
+
+        post_service.remember(
+            user.telegram_id,
+            sent.chat.id,
+            sent.message_id,
+            kind
+        )
+
     except TelegramForbiddenError:
         await _gone()
         return
@@ -303,16 +311,7 @@ async def post_publish(
     await state.clear()
     await callback.answer(cfg["message"]["post"]["published"], show_alert=False)
 
-    result = await start_service.start(user, bot)
-    me = await bot.get_me()
-    menu_text = result.text
-    menu_markup = _menu_markup(result.status, me.username)
-
-    try:
-        await callback.message.edit_text(menu_text, reply_markup=menu_markup)
-    except TelegramBadRequest:
-        await callback.message.delete()
-        await callback.message.answer(menu_text, reply_markup=menu_markup)
+    await show_menu(callback, user, bot, start_service)
 
 @router.callback_query(F.data.startswith("post:"))
 async def post_outdated(callback: CallbackQuery):

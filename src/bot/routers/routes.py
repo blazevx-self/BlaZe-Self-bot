@@ -1,4 +1,5 @@
-from src.bot.routers.common import start, help, bind, join, post
+from src.bot.routers.common import start, help, bind, join
+from src.bot.routers.common.post import post
 
 all_routers = (
     start.router,
